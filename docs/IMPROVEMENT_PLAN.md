@@ -112,6 +112,8 @@ Deliver:
 - Origin/destination selection, operating-network route highlighting, interchange instructions and station sequence.
 - A reviewed interchange graph; resolve distinct OSM nodes belonging to one physical station complex explicitly.
 - Journey time and fare only where backed by maintained inputs, with estimates and validity dates stated.
+- Per-line service hours and frequency bands; station-and-direction departure boards, first/last trains, day-specific schedules and sourced service advisories. See the timing integration specification below.
+- A realtime-arrivals adapter when a documented official or authorised provider feed is available; scheduled and estimated results remain useful independently.
 - Station cards for names/aliases, lines, status, documented facilities, parking and official information.
 - Dated station ridership charts and an optional heat layer using the RTI-derived dataset.
 - Full station/journey links, saved views and a phone bottom sheet with Explore, Journey, Selected and Sources.
@@ -122,6 +124,8 @@ Acceptance:
 - Missing fare, timetable, facility or ridership information is displayed as unavailable.
 - A shared journey link restores the same endpoints and selected route.
 - Representative cross-line journeys and mixed operating/future interchanges pass domain and UI checks.
+- Every timing carries its source class, service date, direction and freshness. Expired live predictions lose the Live label; timetable calculations remain Scheduled or Estimated.
+- Monday/weekend/holiday exceptions, short-turn services, midnight boundaries and final-transfer feasibility are covered by targeted checks.
 
 ### Release 3 — A more compelling 3D experience
 Priority: P1. Dependency: Release 1; journey fly-through uses Release 2.
@@ -170,6 +174,58 @@ Acceptance:
 - Results round to a precision justified by their inputs.
 - Community preferences are labelled as participant responses, not representative city opinion.
 - Every new layer includes its source, period, licence and limitations.
+
+## Metro timings and live arrivals
+
+Added to Release 2 as a P1 requirement on 1 December 2026. Timings belong in the everyday travel experience, alongside routing.
+
+### Passenger experience
+
+- Each operating line: first/last departures from each terminus, published frequency bands by time of day, direction, calendar exceptions and timetable validity.
+- Each station: choose a direction and see the next departures, destination/short-turn endpoint, first/last service and the source/update time. Platform numbers appear only where verified.
+- Journey planning: include waiting and transfer time, and flag when the last connecting train cannot be reached under the available schedule. Use scheduled-service wording when actual running status is unknown.
+- Service notices: show dated official changes, suspensions or special operating hours where available. The absence of an alert is not confirmation that trains are running normally.
+- Cover Purple, Green, Yellow and the operating Pink section through independently checked inputs. Future sections show their project status and have no current departure board.
+
+### Source findings
+
+| Source | Verified finding | Integration role |
+| --- | --- | --- |
+| [BMRCL metro timings](https://www.bmrc.co.in/metro-timings/) | Official timetable publication page; its text warns that service can change and additional trains may operate | Primary schedule authority; verify the original timetable assets and subsequent official notices |
+| [Vonter/bmrcl-gtfs](https://github.com/Vonter/bmrcl-gtfs) | Explicitly unofficial, derived from BMRCL timetable images; intermediate stop times are estimated and short-loop coverage is incomplete | Possible schedule input with its provenance and approximation labels preserved |
+| [Upstream schedule directory at f402c4c](https://github.com/Vonter/bmrcl-gtfs/tree/f402c4c69a5d314320024f84620fa83e909c4188/schedule) | Retrieved schedule files cover Purple, Green and Yellow; no Pink schedule file was present | Check actual feed coverage and validity before importing; verify Pink separately |
+| [BMRCL station facilities](https://www.bmrc.co.in/facilitites-at-stations/) | Describes realtime passenger-information displays inside stations | Confirms an in-station capability; does not establish a reusable public arrivals API |
+
+This review did not verify a documented public BMRCL realtime-arrival endpoint or GTFS-Realtime feed. That is an unresolved integration dependency, not proof that no feed exists. A timetable, a refreshed webpage and a simulated moving train do not establish live train telemetry.
+
+### Delivery sequence and architecture
+
+1. Normalize reviewed official timetable facts into a versioned schedule snapshot served from GitHub Pages. Keep original publication links, effective dates, retrieval/review dates, source hashes, covered lines and any known omissions.
+2. Provide line service information and station/direction departure boards. Preserve the difference between explicit departures and frequency-only operation: a headway alone supports a waiting-time estimate, not an exact next-train countdown.
+3. Where unofficial GTFS supplies intermediate times, mark them Estimated even when represented as explicit GTFS trips. A separate source/provenance field distinguishes official facts from republished and synthesized data. Do not fill gaps with assumed service.
+4. Define a replaceable arrivals provider for an official or authorised feed. Verify its documentation, permitted use, line/platform identifiers, timestamps, coverage and refresh limits before enabling it.
+5. If the feed supports browser access, the Pages app can read it directly. If it requires a secret or a server-side proxy, add a small separately hosted service; keep credentials out of the frontend. GitHub Actions can refresh schedule snapshots, but is not a realtime arrivals server.
+6. Feed failure leaves the reviewed timetable available with its proper label. Expired predictions show their observation time or become unavailable; no refresh attempt can make old data appear newly observed.
+
+The timing result should retain:
+- Canonical line, section, station/platform, direction and destination identifiers.
+- Operating service date and timezone (Asia/Kolkata), including times that belong to the previous service day after midnight.
+- Scheduled time or frequency interval; estimated/predicted time where actually supplied or derived.
+- Provider/source, provenance class, validity, observation timestamp, retrieval timestamp and expiry.
+- A display mode of Scheduled, Estimated, Live or Unavailable, with cached/stale state recorded independently.
+
+Only fresh provider predictions or observations justify Live. A genuine live feed may supply arrivals without vehicle positions; availability of one must not imply the other.
+
+### Acceptance checks
+
+- Timetables and synthesized stop times cannot acquire a Live label.
+- Frequency-only data produces a labelled estimate/range, rather than a fabricated precise departure.
+- Source and line coverage, validity periods, calendar exceptions, direction and short-turn endpoints are checked.
+- Times and service windows are calculated in IST, with overnight operation handled correctly.
+- An expired or failed feed never reports a zero delay, a false normal-service status or a fresh Live countdown.
+- Closed platforms and unopened sections cannot receive current departures.
+- Waiting and final-transfer calculations respect the operating graph, transfer allowance and service calendar.
+- New timing data and provider coverage are documented in the repository README when implemented.
 
 ## Technical shape
 
